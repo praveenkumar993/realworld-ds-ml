@@ -36,8 +36,10 @@ realworld-ds-ml/
 │   ├── fraud_detection/             ✅ Hierarchical Binary + Multi-class
 │   └── driver_churn/                ✅ Binary Classification + Time Series
 │
-├── finance/                         ← Domain 2 (In Progress)
-│   └── personal_finance_clv/        ✅ Regression + PySpark + SQLite
+├── finance/                         ← Domain 2 (In Progress — 3 of 4 Complete)
+│   ├── personal_finance_clv/        ✅ Regression + PySpark + SQLite
+│   ├── loan_default_risk/           ✅ Binary Classification + Basel III EL
+│   └── insurance_claim_prediction/  ✅ Tweedie Regression + FastAPI
 │
 ├── healthcare/                      ← Domain 3 (Coming Soon)
 │
@@ -190,60 +192,139 @@ All five projects share the same city (Bangalore), 25 zones with real GPS coordi
 
 ---
 
+### 7. 🏦 Loan Default Risk Scoring
+**`finance/loan_default_risk/`**
+
+**Type:** Binary Classification | **Target:** `is_defaulted` (0/1) + `expected_loss` (₹)
+**Scale:** 813,692 repayment rows | **Engine:** PySpark 4.2.0 + SQLite
+**Default Definition:** 90+ Days Past Due (RBI NPA standard)
+
+| Metric | Value |
+|---|---|
+| Overall default rate | 7.02% (13:1 imbalance) |
+| Total Portfolio EL | ₹18.64 crore |
+| EL ratio | 0.49% of portfolio value |
+| Best KS Statistic | 99.7%* |
+
+*Inflated due to architectural temporal leakage — diagnosed and documented.
+
+**Application Funnel:** 55.7% approved / 37.7% rejected / 6.6% pending
+
+**Default by Loan Type:** business 12.0% → home loan 4.2%
+
+**Key Concepts:** Expected Loss (PD × LGD × EAD) · Basel III · KS Statistic · Calibration diagrams · Vintage analysis · DPD trajectory features · SMA classification · FOIR · Reject inference · **Third perfect score investigation (architectural temporal leakage)**
+
+**Top Finding:** max_dpd IS the NPA criterion — definitional identity, not leakage. After removing 8 temporally leaking features, still 0.9994+ AUC due to architectural issue (full repayment history conflates feature and label windows). Realistic estimate: AUC 0.78-0.88.
+
+**DPD Trajectory:** Non-defaulters flat at 2.15 DPD across all windows. Defaulters: 7.11 → 19.10 → 27.01. DPD acceleration +24.88/window is the early warning signal.
+
+---
+
+### 8. 🚗 Motor Insurance Claim Cost Prediction
+**`finance/insurance_claim_prediction/`**
+
+**Type:** Tweedie Regression | **Target:** `claim_amount` (₹, zero-inflated)
+**Scale:** 97,978 policies | **Engine:** PySpark + SQLite + FastAPI
+
+| Metric | Value |
+|---|---|
+| Claim rate | 36.5% (63.5% zero claims) |
+| Tweedie power p | 1.67 (compound Poisson-Gamma) |
+| GLM Norm Gini | **0.7443** |
+| LightGBM Norm Gini | 0.7428 |
+| Premium baseline | 0.6913 |
+| Gain over premium | **+0.051 Gini points** |
+
+**Key Concepts:** Zero-inflated distribution · Tweedie regression · Frequency × Severity decomposition · Two-part model · Normalised Gini · NCB (No Claim Bonus) · IDV (Insured Declared Value) · Loss ratio · GLM rating relativities (IRDAI) · Gain attribution · Adverse selection · Label corruption audit · FastAPI serving layer
+
+**Top Finding (Gain Attribution):** 54% of the gain over the premium comes from correcting a policy-type pricing mistake, not from novel ML discovery. The remaining 46% (+0.023 Gini) represents genuine feature signal confirmed on artifact-free rows.
+
+**GLM Top Relativity:** log_idv x2.254 — IDV is the dominant driver. A BMW costs 188x more to insure than a Bajaj two-wheeler in absolute terms.
+
+**Adverse Selection:** If the 20% most overcharged customers leave (TP-only: currently charged 2.66x actual cost), portfolio loss ratio rises from 106% to 119%.
+
+**Production API:**
+- FastAPI with `/health`, `/quote`, `/quote/batch`, `/explain`
+- 200/200 parity tests (zero training-serving skew)
+- 37/37 route tests
+- Dockerfile included
+- Gender excluded from served model
+
+---
+
 ## 📈 Skills & Concepts Coverage Matrix
 
 ### Core ML Problem Types
 
-| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV |
-|---|---|---|---|---|---|---|
-| Regression | ✅ | — | ✅ | — | — | ✅ |
-| Binary Classification | — | — | — | ✅ | ✅ | — |
-| Multi-class Classification | — | ✅ | — | ✅ | — | — |
-| Hierarchical Pipeline | — | — | — | ✅ | — | — |
-| Anomaly Detection | — | — | — | ✅ | — | — |
-| Time Series Data | — | — | — | — | ✅ | — |
-| Big Data (PySpark) | — | — | — | — | — | ✅ |
+| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV | Loan | Insurance |
+|---|---|---|---|---|---|---|---|---|
+| Regression | ✅ | — | ✅ | — | — | ✅ | — | ✅ |
+| Binary Classification | — | — | — | ✅ | ✅ | — | ✅ | — |
+| Multi-class Classification | — | ✅ | — | ✅ | — | — | — | — |
+| Hierarchical Pipeline | — | — | — | ✅ | — | — | — | — |
+| Anomaly Detection | — | — | — | ✅ | — | — | — | — |
+| Time Series Data | — | — | — | — | ✅ | — | — | — |
+| Big Data (PySpark) | — | — | — | — | — | ✅ | ✅ | ✅ |
+| Zero-inflated Target | — | — | — | — | — | — | — | ✅ |
+| Tweedie Regression | — | — | — | — | — | — | — | ✅ |
 
 ### Data Engineering
 
-| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV |
-|---|---|---|---|---|---|---|
-| Multi-table joins | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Structural nulls | — | ✅ | — | — | — | — |
-| Conditional nulls | — | — | — | — | ✅ | — |
-| Null as evidence | — | — | — | ✅ | — | — |
-| Forward-fill (time series) | — | — | — | — | ✅ | — |
-| Physics-based validation | — | — | ✅ | ✅ | — | — |
-| Panel-to-cross-section | — | — | — | — | ✅ | ✅ |
-| SQLite + JDBC | — | — | — | — | — | ✅ |
-| PySpark distributed | — | — | — | — | — | ✅ |
+| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV | Loan | Insurance |
+|---|---|---|---|---|---|---|---|---|
+| Multi-table joins | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Structural nulls | — | ✅ | — | — | — | — | ✅ | ✅ |
+| Null as evidence | — | — | — | ✅ | — | — | ✅ | — |
+| Physics-based validation | — | — | ✅ | ✅ | — | — | — | — |
+| Panel-to-cross-section | — | — | — | — | ✅ | ✅ | ✅ | ✅ |
+| SQLite + JDBC | — | — | — | — | — | ✅ | ✅ | ✅ |
+| PySpark distributed | — | — | — | — | — | ✅ | ✅ | ✅ |
+| Label integrity audit | — | — | — | — | — | — | — | ✅ |
 
 ### Feature Engineering
 
-| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV |
-|---|---|---|---|---|---|---|
-| Cyclical encoding | ✅ | ✅ | ✅ | ✅ | — | — |
-| Target encoding | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Physics-based features | — | — | ✅ | ✅ | — | — |
-| Composite indicators | — | — | — | ✅ | ✅ | — |
-| Log transformation | — | — | ✅ | — | — | ✅ |
-| Trend / slope features | — | — | — | — | ✅ | — |
-| Window comparison | — | — | — | — | ✅ | ✅ |
-| RFM framework | — | — | — | — | ✅ | ✅ |
-| Rolling window (PySpark) | — | — | — | — | — | ✅ |
-| Product pivot | — | — | — | — | — | ✅ |
+| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV | Loan | Insurance |
+|---|---|---|---|---|---|---|---|---|
+| Cyclical encoding | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
+| Target encoding | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | — |
+| Physics-based features | — | — | ✅ | ✅ | — | — | — | — |
+| Log transformation | — | — | ✅ | — | — | ✅ | — | ✅ |
+| Trend / slope features | — | — | — | — | ✅ | — | — | — |
+| Rolling window (PySpark) | — | — | — | — | — | ✅ | — | — |
+| DPD trajectory | — | — | — | — | — | — | ✅ | — |
+| SMA classification | — | — | — | — | — | — | ✅ | — |
+| FOIR / DTI ratios | — | — | — | — | — | — | ✅ | — |
+| Frequency × Severity | — | — | — | — | — | — | — | ✅ |
+| IDV / NCB features | — | — | — | — | — | — | — | ✅ |
+| Quote-time leakage map | — | — | — | — | — | — | — | ✅ |
 
 ### Evaluation & Business Framing
 
-| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV |
-|---|---|---|---|---|---|---|
-| SHAP analysis | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Beat real-world baseline | — | — | ✅ | — | — | — |
-| Segment-level analysis | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Business cost framing | — | — | — | ✅ | ✅ | ✅ |
-| Retention ROI | — | — | — | — | ✅ | — |
-| RM assignment ROI | — | — | — | — | — | ✅ |
-| Perfect scores = investigate | — | — | — | ✅ | ✅ | — |
+| Concept | Surge | Cancel | ETA | Fraud | Churn | CLV | Loan | Insurance |
+|---|---|---|---|---|---|---|---|---|
+| SHAP analysis | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| Beat real-world baseline | — | — | ✅ | — | — | — | — | ✅ |
+| Segment-level analysis | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Business cost framing | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Perfect scores = investigate | — | — | — | ✅ | ✅ | — | ✅ | — |
+| Expected Loss (Basel III) | — | — | — | — | — | — | ✅ | — |
+| KS Statistic | — | — | — | — | — | — | ✅ | — |
+| Normalised Gini | — | — | — | — | — | — | — | ✅ |
+| GLM relativities | — | — | — | — | — | — | — | ✅ |
+| Gain attribution | — | — | — | — | — | — | — | ✅ |
+| Adverse selection | — | — | — | — | — | — | — | ✅ |
+| Regulatory framing (RBI/IRDAI) | — | — | — | — | — | — | ✅ | ✅ |
+
+### Production and Deployment
+
+| Concept | Projects |
+|---|---|
+| FastAPI REST API | Insurance |
+| Parity test (training-serving skew) | Insurance |
+| Pydantic input validation | Insurance |
+| SHAP explanations in API response | Insurance |
+| Route tests (pytest + httpx) | Insurance |
+| Docker containerisation | Insurance |
 
 ---
 
@@ -251,15 +332,32 @@ All five projects share the same city (Bangalore), 25 zones with real GPS coordi
 
 | Stat | Value |
 |---|---|
-| Total projects | 6 |
-| Total notebooks | 39 |
-| Total rows of data generated | ~33.5 million |
-| ML problem types covered | 5 (regression, binary, multi-class, anomaly, time series) |
-| Total models trained | 54+ |
+| Total projects | 8 |
+| Total notebooks | 51 |
+| Total rows of data generated | ~34 million |
+| ML problem types covered | 7 (regression, binary, multi-class, anomaly, time series, Tweedie, hierarchical) |
+| Total models trained | 70+ |
 | Domains completed | 1 of 2 planned (finance in progress) |
 | Largest dataset | 33M rows (CLV transactions) |
 | Big data engine | PySpark 4.2.0 + SQLite JDBC |
-| Perfect score investigations | 2 (both documented honestly) |
+| Perfect score investigations | 3 (all documented honestly) |
+| Production APIs built | 1 (insurance, FastAPI) |
+| Parity tests | 200/200 passed |
+| Route tests | 37/37 passed |
+
+---
+
+## 🔁 The Perfect Score Pattern — Three Investigations
+
+Every portfolio has limitations. This one documents them explicitly.
+
+| Project | Score | Root Cause | Type |
+|---|---|---|---|
+| Fraud Detection Stage 2 | Macro F1 = 1.0000 | Composite features encoded generator labels | Feature encoding |
+| Driver Churn | ROC-AUC = 1.0000 | rides_ratio measured same event as churn label | Temporal adjacency |
+| Loan Default | AUC = 0.9994+ | Repayment history conflates feature and label windows | Architectural temporal |
+
+All three were caught immediately, root cause identified, realistic performance estimated from industry benchmarks, and documented in the project README. This self-critical analysis demonstrates more data science maturity than any perfect score could.
 
 ---
 
@@ -268,10 +366,10 @@ All five projects share the same city (Bangalore), 25 zones with real GPS coordi
 ### Domain 2 — Finance (Continuing)
 **Completed:**
 - ✅ Personal Finance CLV Prediction
+- ✅ Loan Default Risk Scoring
+- ✅ Motor Insurance Claim Prediction
 
 **Planned:**
-- 🔜 Loan Default Risk Scoring (Expected Loss formula, Basel III)
-- 🔜 Insurance Claim Amount Prediction (Tweedie distribution)
 - 🔜 Stock Portfolio Risk Analysis (VaR, market regimes)
 
 ### Domain 3 — Healthcare (Next Domain)
@@ -284,6 +382,7 @@ All five projects share the same city (Bangalore), 25 zones with real GPS coordi
 - Missing not at random (MNAR)
 - Calibration curves for medical probability outputs
 - Cost-sensitive learning for high-stakes outcomes
+- Survival analysis concepts
 
 ---
 
@@ -297,6 +396,10 @@ All five projects share the same city (Bangalore), 25 zones with real GPS coordi
 | Visualization | Matplotlib, Seaborn |
 | Explainability | SHAP |
 | Imbalance Handling | imbalanced-learn (SMOTE) |
+| Statistical Models | TweedieRegressor, LogisticRegression |
+| API | FastAPI, Uvicorn, Pydantic v2 |
+| Testing | pytest, httpx |
+| Containerisation | Docker |
 | Data Generation | Faker, custom simulation logic |
 | Environment | Anaconda, Jupyter Notebooks, VS Code |
 
@@ -314,7 +417,7 @@ python -m venv venv
 venv\Scripts\activate           # Windows
 source venv/bin/activate        # Mac/Linux
 
-# Install dependencies
+# Install core dependencies
 pip install pandas numpy matplotlib seaborn scikit-learn
 pip install xgboost lightgbm shap imbalanced-learn faker pyspark
 
@@ -323,29 +426,45 @@ cd ride_sharing/surge_pricing
 python src/data_generator.py
 jupyter notebook
 
-# Finance CLV project (requires PySpark + SQLite JAR)
+# Finance CLV (requires PySpark + SQLite JAR)
 cd finance/personal_finance_clv
 $env:CLV_DB_PATH = "D:\your\path\finance_clv.db"
 python src/data_generator.py
 jupyter notebook
+
+# Loan Default Risk
+cd finance/loan_default_risk
+python src/data_generator.py
+jupyter notebook
+
+# Insurance Claim (notebooks + API)
+cd finance/insurance_claim_prediction
+python src/data_generator.py
+jupyter notebook
+# Then start the API:
+cd api && uvicorn main:app --reload --port 8000
+# Docs: http://localhost:8000/docs
 ```
 
 ---
 
 ## 💡 The Honest Portfolio Philosophy
 
-Two projects produced perfect model scores (Fraud Stage 2 and
-Driver Churn). In both cases the root cause was identified
-immediately, realistic performance was estimated from industry
-benchmarks, and the limitation was documented clearly.
+Three projects produced perfect model scores. In every case the root
+cause was identified immediately, realistic performance estimated from
+industry benchmarks, and the limitation documented clearly.
 
-One project produced a critical segment failure (HNI R²=0.074
-in CLV prediction). Rather than hiding it, the README documents
-the cause and provides a concrete improvement roadmap.
+Two projects produced critical segment failures (HNI R²=0.074 in CLV,
+student R²=-0.178). Rather than hiding them, the READMEs document the
+cause and provide concrete improvement roadmaps.
 
-This pattern — being suspicious of your own best results and
-honest about your worst — is what separates senior data scientists
-from people who just report numbers.
+The insurance project's gain attribution showed 54% of the improvement
+over the premium baseline was a pricing correction any actuary could
+replicate with a single rule — not a novel ML discovery.
+
+This pattern — being suspicious of your own best results and honest
+about your worst — is what separates senior data scientists from people
+who just report numbers.
 
 ---
 
@@ -354,10 +473,10 @@ from people who just report numbers.
 | Domain | Projects Done | Planned |
 |---|---|---|
 | Ride Sharing | 5 | 5 ✅ |
-| Finance | 2 | 4 |
+| Finance | 3 | 4 |
 | Healthcare | 0 | 3 |
-| **Total** | **6** | **12** |
+| **Total** | **8** | **12** |
 
 ---
 
-*Last updated: 2026. Updated regularly as new projects are completed.*
+*Last updated: November 2026. Updated regularly as new projects are completed.*
